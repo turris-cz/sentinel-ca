@@ -107,6 +107,9 @@ def check_auth(socket, request):
     socket.send_multipart(sn.encode_msg(MESSAGE_TYPE, auth_request))
     logger.debug("ZMQ send %s: %s", MESSAGE_TYPE, auth_request)
 
+    if socket.poll(10000) == 0:
+        raise CARequestClientError("Waiting for auth socket reply timeouted")
+
     zmq_reply = socket.recv_multipart()
     msg_type, auth_reply = sn.parse_msg(zmq_reply)
     logger.debug("ZMQ recv %s: %s", msg_type, auth_reply)
