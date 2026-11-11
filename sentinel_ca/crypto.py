@@ -30,6 +30,11 @@ ALLOWED_HASHES = {
 DEFAULT_SIGNING_HASH = hashes.SHA256()
 
 
+def utcnow():
+    """Timezone-aware current UTC time."""
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
 def build_aki(issuer):
     try:
         # construct AKI from issuer Subject Key Identifier if it has some
@@ -144,11 +149,11 @@ def check_cert_private_key_match(cert, key):
 
 
 def check_cert_valid_dates(cert):
-    now = datetime.datetime.utcnow()
-    if now < cert.not_valid_before:
+    now = utcnow()
+    if now < cert.not_valid_before_utc:
         raise CASetupError("Certificate is not valid yet")
 
-    if cert.not_valid_after < now:
+    if cert.not_valid_after_utc < now:
         raise CASetupError("Certificate is expired")
 
 
@@ -198,9 +203,11 @@ def check_csr_common_name(csr, identity):
 
 
 def check_csr_hash(csr):
-    h = csr.signature_hash_algorithm.name
-    if h not in ALLOWED_HASHES:
-        raise CARequestClientError("CSR is signed with not allowed hash ({})".format(h))
+    h = csr.signature_hash_algorithm
+    if h is None:
+        raise CARequestClientError("CSR signature algorithm without explicit hash is not allowed")
+    if h.name not in ALLOWED_HASHES:
+        raise CARequestClientError("CSR is signed with not allowed hash ({})".format(h.name))
 
 
 def check_csr_signature(csr):

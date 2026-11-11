@@ -9,7 +9,7 @@ import logging
 import sn
 
 from .exceptions import CAError, CASetupError
-from .crypto import build_aki, build_client_cert, build_subject, cert_from_file, check_cert, key_from_file, key_match, random_serial_number, sign_cert
+from .crypto import build_aki, build_client_cert, build_subject, cert_from_file, check_cert, key_from_file, key_match, random_serial_number, sign_cert, utcnow
 from .db import ca_exists_in_db, get_ca_id, get_certs, store_ca, store_cert
 
 logger = logging.getLogger("ca")
@@ -52,16 +52,16 @@ class CA:
         in the request 'csr' and that would be valid for at least
         (preconfigured attribute) 'valid_days_min'
         """
-        date = datetime.datetime.utcnow() + self.valid_days_min
+        date = utcnow() + self.valid_days_min
         for cert in get_certs(self.db, identity, date):
-            if key_match(cert, csr):
+            if key_match(csr, cert):
                 return cert
         return None
 
 
     def issue_cert(self, csr, identity):
         serial_number = random_serial_number()
-        not_before = datetime.datetime.utcnow()
+        not_before = utcnow()
         not_after = not_before + self.valid_days
         # raise a CAError when CA cert will not be valid till not_after
         self.check_cert_valid_at(not_after)
@@ -82,5 +82,5 @@ class CA:
 
 
     def check_cert_valid_at(self, at):
-        if self.cert.not_valid_after < at:
+        if self.cert.not_valid_after_utc < at:
             raise CAError("CA cert will expire sooner than requested")

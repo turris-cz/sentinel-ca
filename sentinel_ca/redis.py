@@ -19,6 +19,9 @@ logger = logging.getLogger("ca")
 CERT_TTL = 30*60
 AUTH_TTL = 5*60
 
+SOCK_TIMEOUT = 30
+REDIS_TIMEOUT = 15
+
 QUEUE_NAME = "csr"
 REQUIRED_REQUEST_KEYS = [
     "sn",
@@ -42,29 +45,31 @@ def init_redis(conf):
             port=conf.getint("redis", "port"),
             username=conf.get("redis", "username"),
             password=conf.get("redis", "password"),
-            unix_socket_path=redis_socket
+            unix_socket_path=redis_socket,
+            socket_timeout=None,
+            socket_connect_timeout=SOCK_TIMEOUT,
     )
 
 
-def get_redis_item(r, queue, timeout=0):
-    try:
-        return r.brpop(queue, timeout)[1]
-    except TypeError as e:
-        # when brpop returns None
-        logger.exception(e)
-        raise CAParseError("No redis item received")
+def get_redis_item(r, queue, timeout=REDIS_TIMEOUT):
+    result = r.brpop(queue, timeout)
+    if result is None:
+        return None
+    return result[1]
 
 
 def redis_item_to_dict(item):
-    try:
-        d = json.loads(str(item, encoding='utf-8'))
-        if d is None:
-            raise CAParseError("Empty request")
-
-    except (UnicodeDecodeError, json.JSONDecodeError) as e:
-        # when item is not a UTF-8 json
-        logger.exception(e)
+    if not isinstance(item, (bytes, bytearray)):
         raise CAParseError("Invalid request format")
+
+    try:
+        d = json.loads(bytes(item).decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        logger.warning("Request is not valid JSON: %s", e)
+        raise CAParseError("Invalid request format")
+
+    if not isinstance(d, dict):
+        raise CAParseError("JSON request is not an object")
 
     return d
 
@@ -85,6 +90,8 @@ def check_request(request):
 
 def get_request(r, queue_name=QUEUE_NAME):
     item = get_redis_item(r, queue_name)
+    if item is None:
+        return None
     request = redis_item_to_dict(item)
     logger.debug("REDIS brpop %s: %s", QUEUE_NAME, request)
     return request

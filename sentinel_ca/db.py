@@ -3,10 +3,15 @@ Data storage wrappers for Sentinel:CA
 """
 
 import contextlib
+import datetime
 import sqlite3
 
 from .crypto import build_aki, cert_from_bytes, get_cert_bytes, get_cert_common_name, get_issuer_common_name
 from .exceptions import CASetupError
+
+
+sqlite3.register_adapter(datetime.datetime,
+    lambda dt: dt.astimezone(datetime.timezone.utc).replace(tzinfo=None).isoformat(" "))
 
 
 @contextlib.contextmanager
@@ -76,6 +81,7 @@ def get_certs(conn, identity, date):
                 WHERE common_name = ?
                     AND not_before <= ?
                     AND ? <= not_after
+                    AND state = 'valid'
                 ORDER BY not_before DESC
                 """,
                 (identity, date, date)
@@ -88,26 +94,29 @@ def get_certs(conn, identity, date):
 def store_ca(conn, ca_cert):
     issuer_name = get_issuer_common_name(ca_cert)
     ca_name = get_cert_common_name(ca_cert)
-    not_before = ca_cert.not_valid_before
-    not_after = ca_cert.not_valid_after
+    not_before = ca_cert.not_valid_before_utc
+    not_after = ca_cert.not_valid_after_utc
     authority_key_identifier = aki_to_str(build_aki(ca_cert))
     cert_bytes = get_cert_bytes(ca_cert)
 
-    with contextlib.closing(conn.cursor()) as c:
-        c.execute("""
-                INSERT INTO ca(issuer_name, ca_name, not_before, not_after, authority_key_identifier, ca_cert)
-                VALUES (?,?,?,?,?,?)
-                """,
-                (issuer_name, ca_name, not_before, not_after, authority_key_identifier, cert_bytes)
-        )
-    conn.commit()
+    try:
+        with contextlib.closing(conn.cursor()) as c:
+            c.execute("""INSERT INTO ca(issuer_name, ca_name, not_before, not_after, authority_key_identifier, ca_cert) VALUES (?,?,?,?,?,?)""",
+                    (issuer_name, ca_name, not_before, not_after, authority_key_identifier, cert_bytes))
+        conn.commit()
+    except sqlite3.IntegrityError as e:
+        raise CASetupError(
+            "CA with common name '{}' already exists in DB with a different "
+            "key. If you rotated the CA key, resolve the old CA entry "
+            "manually (its issued certs reference it).".format(ca_name)
+        ) from e
 
 
 def store_cert(conn, cert, ca_id):
     serial_number = cert.serial_number
     identity = get_cert_common_name(cert)
-    not_before = cert.not_valid_before
-    not_after = cert.not_valid_after
+    not_before = cert.not_valid_before_utc
+    not_after = cert.not_valid_after_utc
     cert_bytes = get_cert_bytes(cert)
 
     with contextlib.closing(conn.cursor()) as c:

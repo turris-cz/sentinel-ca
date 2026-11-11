@@ -46,7 +46,6 @@ def init_sn():
 def get_argparser(parser):
     parser.add_argument(
             "-c", "--config",
-            required=True,
             default=CONFIG_PATH_DEFAULT,
             metavar="CONF",
             help="Path to configuration file"
@@ -67,6 +66,7 @@ def prepare_config():
     conf.set("redis", "socket", "")
     conf.set("redis", "host", "127.0.0.1")
     conf.set("redis", "port", "6379")
+    conf.set("redis", "username", "ca")
     conf.set("redis", "password", "")
 
     conf.add_section("db")

@@ -15,9 +15,9 @@ setup(
     license="GPLv3",
     packages=find_packages(exclude=("tests*",)),
     install_requires=[
-        "cryptography",
+        "cryptography>=42.0",
         "redis",
-        "sn@git+https://gitlab.nic.cz/turris/sentinel/sn.git",
+        "sn @ git+https://gitlab.nic.cz/turris/sentinel/sn@v0.3.1",
     ],
     extras_require={
         "tests": [

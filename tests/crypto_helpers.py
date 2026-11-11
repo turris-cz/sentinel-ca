@@ -18,6 +18,8 @@ from cryptography import x509
 from cryptography.x509.oid import NameOID
 from cryptography.hazmat.primitives import hashes
 
+from sentinel_ca.crypto import utcnow
+
 
 ECDSA_CURVE = ec.SECP256R1()
 
@@ -103,7 +105,9 @@ def gen_csr(device_id, valid_hash=True):
     if valid_hash:
         csr = csr.sign(private_key, hashes.SHA256(), default_backend())
     else:
-        csr = csr.sign(private_key, hashes.SHA1(), default_backend())
+        # SHA-1 can't be used for signing with modern cryptography, use
+        # SHA3-224 instead: signable, but still not in ALLOWED_HASHES
+        csr = csr.sign(private_key, hashes.SHA3_224(), default_backend())
 
     return csr
 
@@ -120,7 +124,7 @@ def gen_cacert(
     subject = build_subject(common_name)
 
     if not_before is None:
-        not_before = datetime.datetime.utcnow()
+        not_before = utcnow()
     if not_after is None:
         not_after = not_before + datetime.timedelta(days=365)
     serial_number = x509.random_serial_number()
@@ -154,19 +158,19 @@ def gen_cacert(
 
 
 def gen_soon_to_be_expired_cacert(private_key):
-    not_before = datetime.datetime.utcnow() - datetime.timedelta(weeks=1)
-    not_after = datetime.datetime.utcnow() + datetime.timedelta(weeks=1)
+    not_before = utcnow() - datetime.timedelta(weeks=1)
+    not_after = utcnow() + datetime.timedelta(weeks=1)
     return gen_cacert(private_key, not_before=not_before, not_after=not_after)
 
 
 def gen_expired_cacert(private_key):
-    not_before = datetime.datetime.utcnow() - datetime.timedelta(weeks=1)
-    not_after = datetime.datetime.utcnow() - datetime.timedelta(hours=1)
+    not_before = utcnow() - datetime.timedelta(weeks=1)
+    not_after = utcnow() - datetime.timedelta(hours=1)
     return gen_cacert(private_key, not_before=not_before, not_after=not_after)
 
 
 def gen_not_valid_yet_cacert(private_key):
-    not_before = datetime.datetime.utcnow() + datetime.timedelta(hours=1)
+    not_before = utcnow() + datetime.timedelta(hours=1)
     return gen_cacert(private_key, not_before=not_before)
 
 

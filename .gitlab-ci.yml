@@ -1,14 +1,14 @@
-image: registry.nic.cz/turris/sentinel/sn:debian11
+image: registry.nic.cz/turris/sentinel/sn:latest
 
 stages:
   - test
   - coverage_report
 
 before_script:
-  - service rsyslog start
-  - pip3 install git+https://gitlab.nic.cz/turris/sentinel/sn@master#egg=sn
-  - pip3 install git+https://gitlab.nic.cz/turris/sentinel/sn@master#egg=sn[tests]
-  - pip3 install cryptography
+  - apt-get update && apt-get install -y rsyslog && rsyslogd
+  - pip3 install --upgrade pip
+  - pip3 install "sn[tests] @ git+https://gitlab.nic.cz/turris/sentinel/sn@v0.3.1"
+  - pip3 install "cryptography>=42.0"
   - pip3 install redis
 
 run_tests:

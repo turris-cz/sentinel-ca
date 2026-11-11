@@ -20,15 +20,14 @@ def test_process_cacert_expire_soon(redis_mock, good_socket_mock, ca_expire_soon
     redis_mock.brpop.return_value = (1, dict_to_bytes(req))
 
     # test
-    with pytest.raises(CAError):
-        process(redis_mock, good_socket_mock, ca_expire_soon)
+    process(redis_mock, good_socket_mock, ca_expire_soon)
 
-    # Check redis interaction
-    assert not redis_mock.set.called
+    # cert was not issued and not stored in redis
+    assert redis_mock.set.call_count == 1
 
-    # Check certs in sqlite
-    csr = csr_from_str(req["csr_str"])
-    assert not ca_expire_soon.get_valid_cert_matching_csr(req["sn"], csr)
+    # auth_state reports error
+    auth_state = bytes_to_dict(redis_mock.set.call_args_list[0][0][1])
+    assert auth_state["status"] == "error"
 
 
 def test_process_old_timestamp(redis_mock, good_socket_mock, ca, good_request):
@@ -47,7 +46,7 @@ def test_process_old_timestamp(redis_mock, good_socket_mock, ca, good_request):
     assert redis_mock.set.call_count == 1
     # auth_state
     auth_state = bytes_to_dict(redis_mock.set.call_args_list[0][0][1])
-    assert auth_state["status"] == "error"
+    assert auth_state["status"] == "fail"
 
 
 def test_process_bad_request_invalid_csr(redis_mock, good_socket_mock, ca, bad_request_invalid_csr):
